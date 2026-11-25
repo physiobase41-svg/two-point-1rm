@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Two-Point Method 1 RM Prediction</title>
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="2-Point 1RM">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* VOICE: clinical, exact, a coach's calculator
+   IDEA: a ruled lab sheet: two plotted points, a ruler line extended to the 1RM speed
+   PICTURE: the load-velocity line with the extrapolated 1RM marked in red
+   COLOUR and TYPE: white, black, signal red, one grey; Archivo wide numerals + Noto Sans JP
+   LAYOUT: one column on phones; inputs, then big result, chart, speed table */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2b2b2b);--soft:light-dark(#f4f4f4,#181818);--red:#e4002b;--ok:light-dark(#0a7a3c,#4cc27f);--warn:light-dark(#9a5b00,#f0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"SF Pro Rounded",-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{padding:calc(18px + env(safe-area-inset-top)) max(4vw,14px) 12px;border-bottom:4px solid var(--ink)}
+h1{font:800 24px/1.15 -apple-system,"Hiragino Sans",system-ui,sans-serif;margin:0}
+h2{font-size:17px;margin:0 0 10px;padding-top:10px;border-top:3px solid var(--ink)}
+main{max-width:760px;margin:0 auto;padding:0 max(4vw,14px) 40px}
+section{margin:22px 0}
+label{display:block;font-size:13px;color:var(--grey);margin-bottom:2px}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{min-height:44px;width:100%;padding:6px 10px;border:2px solid var(--line);background:var(--bg);border-radius:2px}
+button{min-height:44px;padding:0 14px;border:2px solid var(--ink);background:var(--bg);font-weight:700;border-radius:2px;cursor:pointer}
+button.ghost{border-color:var(--line);font-weight:400}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pt{border-top:2px solid var(--ink);padding-top:8px}
+.pt b{font-size:14px}
+.res{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:end;border-top:4px solid var(--red);padding-top:10px}
+.big{font-size:clamp(44px,11vw,72px);font-weight:800;line-height:1;color:var(--red)}
+.big small{font-size:20px;color:var(--ink)}
+.sub{font-size:14px;color:var(--grey)}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.kv div{font-size:12px;color:var(--grey)}.kv b{display:block;font-size:18px;color:var(--ink)}
+.msg{font-size:14px;padding:8px 10px;margin-top:8px;border-left:4px solid var(--grey);background:var(--soft)}
+.msg.stop{border-color:var(--red);font-weight:700}.msg.good{border-color:var(--ok)}.msg.warn{border-color:var(--warn)}
+.fig{position:relative;height:300px;margin-top:8px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;color:var(--grey);font-weight:400}th:first-child,td:first-child{text-align:left}
+tr.hl td{font-weight:700;background:var(--soft)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.hint{font-size:13px;color:var(--grey)}
+@media(max-width:520px){.res{grid-template-columns:1fr}.fig{height:240px}}
+</style>
+</head>
+<body>
+<header><h1>2点法 推定1RM計算</h1><div class="sub">軽い重さと重い重さ、2回の全力挙上から推定1RMと個人の速度表を出します（VBTテキスト第3章）</div></header>
+<main>
+<section>
+  <div class="grid">
+    <div><label for="ex">種目（V1RMが入ります・3-3）</label><select id="ex"></select></div>
+    <div><label for="v1rm">V1RM：1RM時の速度（m/s）</label><input id="v1rm" class="num" inputmode="decimal"></div>
+  </div>
+  <div class="msg" id="exNote" hidden></div>
+</section>
+<section>
+  <h2>測定した2点（それぞれ最速レップの平均速度）</h2>
+  <div class="grid">
+    <div class="pt"><b>L1・V1：軽い方（約45%1RM）</b>
+      <div class="grid" style="margin-top:6px"><div><label for="l1">重さ kg</label><input id="l1" class="num" inputmode="decimal"></div><div><label for="s1">速度 m/s</label><input id="s1" class="num" inputmode="decimal"></div></div></div>
+    <div class="pt"><b>L2・V2：重い方（約85%1RM）</b>
+      <div class="grid" style="margin-top:6px"><div><label for="l2">重さ kg</label><input id="l2" class="num" inputmode="decimal"></div><div><label for="s2">速度 m/s</label><input id="s2" class="num" inputmode="decimal"></div></div></div>
+  </div>
+  <p class="hint">2点はできるだけ離します（3-3・3-7）。1RMがわからないとき、プル系は「約1.0 m/sで挙がる重さ」と「約0.6 m/sまで落ちる重さ」が約45%・約85%に近い目安です（3-3）。ベンチプレス・スクワットでは0.6 m/sは約65〜80%にあたるため（4-1）、重い方は0.5 m/sを下回る重さ（約80%以上）を目安にします。</p>
+  <div class="row"><button class="ghost" id="clear">入力を消す</button><button class="ghost" id="sample">例題を入れる（3-4）</button></div>
+</section>
+<section>
+  <div class="res">
+    <div><div class="sub">推定1RM</div><div class="big num" id="rm">—</div><div class="sub num" id="range"></div></div>
+    <div class="kv num"><div>傾き b<b id="b">—</b></div><div>切片 a<b id="a">—</b></div><div>2点の差<b id="gap">—</b></div></div>
+  </div>
+  <div id="msgs"></div>
+  <div class="fig" id="fig" aria-label="重さと速度の直線"><svg id="svg" role="img" aria-label="荷重-速度の直線と推定1RM"></svg></div>
+  <p class="hint">2つの点を結んだ直線をのばし、V1RMの高さとぶつかったところが推定1RMです。</p>
+</section>
+<section>
+  <h2>目標速度で挙がる重さ（4-2）</h2>
+  <div class="grid"><div><label for="vt">目標速度 Vt（m/s）</label><input id="vt" class="num" inputmode="decimal" placeholder="例 0.55"></div>
+    <div><label>挙がる重さ（2.5kg刻み）</label><div class="big num" style="font-size:36px;color:var(--ink)" id="vtL">—</div></div></div>
+</section>
+<section>
+  <h2>個人の速度表</h2>
+  <div style="overflow-x:auto"><table><thead><tr><th>%1RM</th><th>速度 m/s</th><th>重さ kg</th><th>2.5kg刻み</th></tr></thead><tbody id="tbl"><tr><td colspan="4" class="hint" style="text-align:left">2点を入れると表示されます</td></tr></tbody></table></div>
+  <p class="hint">速度ゾーンは重さを選ぶ目安です（4-1・8-1）。当日は1〜2レップ目の速い方が目標±0.06 m/s以内かで微調整します（4-3）。</p>
+</section>
+<section>
+  <h2>読むときの注意</h2>
+  <p class="hint">推定1RMは±10%程度の幅をもつ目安で、フリーウエイトでは大きく出やすい傾向があります（8-2）。2点法の主な役目は「1RMを当てること」ではなく「目標速度の表を作ること」です。速度表は4〜6週ごと、または期の切り替えで取り直します（3-7）。</p>
+</section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const EX=[
+ ['うつ伏せベンチプル',0.50,''],['ラットプルダウン',0.47,''],['シーテッドケーブルロー',0.40,''],
+ ['シーテッドミリタリープレス',0.19,'2点法の妥当性は未確認です（3-3）。'],
+ ['ベンチプレス',0.17,'スミスマシンでは妥当性あり。フリーウエイトでは推定1RMが大きく出やすい（3-3・8-2）。'],
+ ['スクワット',0.30,'2点法の1RM推定は不正確になりやすい種目です。V1RMは資料により0.25〜0.35。増えたか減ったかを見る目安としてだけ使います（3-6）。'],
+ ['デッドリフト',0.15,'2点法の1RM推定は不正確になりやすい種目です。V1RMは資料により0.22〜0.32。増えたか減ったかを見る目安としてだけ使います（3-6）。'],
+ ['その他（V1RMを入力）',null,'V1RMは必ずその種目の値を使います。種目をまたいで流用すると大きくずれます（3-7）。']];
+$('ex').innerHTML=EX.map((e,i)=>`<option value="${i}">${e[0]}</option>`).join('');
+const num=id=>{const v=parseFloat(String($(id).value).replace(',','.'));return isNaN(v)?null:v};
+const r25=x=>Math.round(x/2.5)*2.5;
+const save=()=>{try{localStorage.setItem('tp1rm',JSON.stringify(['ex','v1rm','l1','s1','l2','s2','vt'].map(k=>$(k).value)))}catch(e){}};
+function setEx(i,keepV){const e=EX[i];if(!keepV&&e[1]!=null)$('v1rm').value=e[1].toFixed(2);const n=$('exNote');n.hidden=!e[2];n.className='msg '+(i>=5&&i<=6?'warn':'');n.textContent=e[2]}
+function calc(){
+  const V1RM=num('v1rm'),L1=num('l1'),V1=num('s1'),L2=num('l2'),V2=num('s2'),msgs=[];
+  let out=null;
+  if([V1RM,L1,V1,L2,V2].every(v=>v!=null)&&L1!==L2){
+    const b=(V2-V1)/(L2-L1),a=V1-b*L1;
+    if(b>=0)msgs.push(['stop','傾きが0以上です（重い方が遅くない）。軽い方を全力で挙げていない可能性があります。測り直してください（3-7）。']);
+    else if(V1RM>=Math.min(V1,V2))msgs.push(['stop','V1RMが測定した速度以上です。V1RMか測定値を確認してください。']);
+    else{
+      const rm=(V1RM-a)/b,p1=L1/rm*100,p2=L2/rm*100,gap=Math.abs(p2-p1);
+      out={a,b,rm,p1,p2,gap,V1RM,L1,V1,L2,V2};
+      if(gap<20)msgs.push(['stop',`2点の差が${gap.toFixed(0)}%1RMしかありません。小さな誤差で推定1RMが大きくずれます。2点をもっと離してください（3-7）。`]);
+      else if(gap<30)msgs.push(['warn',`2点の差が${gap.toFixed(0)}%1RMで近めです（推奨は約45%と約85%）。`]);
+      const lo=Math.min(p1,p2),hi=Math.max(p1,p2);
+      if(lo<30||lo>60||hi<75||hi>95)msgs.push(['warn',`軽い方は約${lo.toFixed(0)}%、重い方は約${hi.toFixed(0)}%です。推奨（軽い方30〜60%・重い方75〜95%）から離れています。`]);
+      if(!msgs.length)msgs.push(['good',`軽い方は約${lo.toFixed(0)}%、重い方は約${hi.toFixed(0)}%で、妥当な2点です（3-3）。`]);
+    }
+  }else if(L1!=null&&L1===L2)msgs.push(['stop','2点の重さが同じです。違う重さで測ってください。']);
+  render(out,msgs);save();
+}
+function render(o,msgs){
+  $('msgs').innerHTML=msgs.map(([c,m])=>`<div class="msg ${c}">${m}</div>`).join('');
+  if(!o){['rm','b','a','gap','vtL'].forEach(k=>$(k).textContent='—');$('range').textContent='';$('tbl').innerHTML='<tr><td colspan="4" class="hint" style="text-align:left">2点を入れると表示されます</td></tr>';draw(null);return}
+  $('rm').innerHTML=o.rm.toFixed(1)+'<small> kg</small>';
+  $('range').textContent=`目安の幅（±10%）：${(o.rm*.9).toFixed(1)}〜${(o.rm*1.1).toFixed(1)} kg`;
+  $('b').textContent=o.b.toFixed(4);$('a').textContent=o.a.toFixed(3);$('gap').textContent=o.gap.toFixed(0)+'%';
+  const vt=num('vt');
+  if(vt!=null&&vt>o.V1RM){const L=(vt-o.a)/o.b;$('vtL').textContent=L>0?r25(L)+' kg':'—';}else $('vtL').textContent='—';
+  const ps=[50,60,65,70,75,80,85,90];
+  $('tbl').innerHTML=ps.map(p=>{const L=o.rm*p/100,v=o.a+o.b*L;return `<tr class="${p>=65&&p<=75?'hl':''}"><td class="num">${p}%</td><td class="num">${v.toFixed(2)}</td><td class="num">${L.toFixed(1)}</td><td class="num">${r25(L)}</td></tr>`}).join('');
+  draw(o);
+}
+let last=null;
+function draw(o){last=o;const s=$('svg'),W=s.clientWidth||600,H=s.clientHeight||300;
+  if(!o){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="var(--grey)" font-size="14">2点を入れると直線が表示されます</text>`;return}
+  const pl=46,pr=14,pt=14,pb=34,xmax=Math.ceil(o.rm*1.08/10)*10,ymax=Math.ceil((Math.max(o.V1,o.V2,o.a)*1.08)*10)/10;
+  const X=l=>pl+(W-pl-pr)*l/xmax,Y=v=>H-pb-(H-pt-pb)*v/ymax,narrow=W<420;
+  let g='';const xs=narrow?4:6;
+  for(let i=0;i<=xs;i++){const l=xmax*i/xs;g+=`<line x1="${X(l)}" x2="${X(l)}" y1="${pt}" y2="${H-pb}" stroke="var(--line)"/><text x="${X(l)}" y="${H-pb+18}" text-anchor="middle" font-size="12" fill="var(--grey)">${Math.round(l)}</text>`}
+  for(let i=0;i<=4;i++){const v=ymax*i/4;g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--grey)">${v.toFixed(1)}</text>`}
+  g+=`<text x="${W-pr}" y="${H-4}" text-anchor="end" font-size="12" fill="var(--grey)">重さ kg</text><text x="${pl}" y="${pt-2}" font-size="12" fill="var(--grey)" dy="-2">m/s</text>`;
+  g+=`<line x1="${X(0)}" y1="${Y(o.a)}" x2="${X(o.rm)}" y2="${Y(o.V1RM)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 5"/>`;
+  g+=`<line x1="${X(Math.min(o.L1,o.L2))}" y1="${Y(o.L1<o.L2?o.V1:o.V2)}" x2="${X(Math.max(o.L1,o.L2))}" y2="${Y(o.L1<o.L2?o.V2:o.V1)}" stroke="var(--ink)" stroke-width="3"/>`;
+  g+=`<line x1="${pl}" x2="${X(o.rm)}" y1="${Y(o.V1RM)}" y2="${Y(o.V1RM)}" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="3 4"/><line x1="${X(o.rm)}" x2="${X(o.rm)}" y1="${Y(o.V1RM)}" y2="${H-pb}" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="3 4"/>`;
+  g+=`<circle cx="${X(o.L1)}" cy="${Y(o.V1)}" r="6" fill="var(--ink)"/><circle cx="${X(o.L2)}" cy="${Y(o.V2)}" r="6" fill="var(--ink)"/><circle cx="${X(o.rm)}" cy="${Y(o.V1RM)}" r="7" fill="var(--red)"/>`;
+  g+=`<text x="${X(o.rm)-10}" y="${Y(o.V1RM)+20}" text-anchor="end" font-size="13" font-weight="700" fill="var(--red)">推定1RM ${o.rm.toFixed(1)} kg</text>`;
+  g+=`<text x="${X(o.L1)+9}" y="${Y(o.V1)-9}" font-size="12" fill="var(--ink)">L1</text><text x="${X(o.L2)+9}" y="${Y(o.V2)-9}" font-size="12" fill="var(--ink)">L2</text>`;
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=g;
+}
+const ro=new ResizeObserver(()=>draw(last));ro.observe($('fig'));
+['v1rm','l1','s1','l2','s2','vt'].forEach(k=>$(k).addEventListener('input',calc));
+$('ex').addEventListener('change',()=>{setEx(+$('ex').value);calc()});
+$('clear').onclick=()=>{['l1','s1','l2','s2','vt'].forEach(k=>$(k).value='');calc()};
+$('sample').onclick=()=>{$('ex').value='0';setEx(0);$('l1').value=40;$('s1').value='1.10';$('l2').value=75;$('s2').value='0.65';$('vt').value='0.78';calc()};
+let saved=null;try{saved=JSON.parse(localStorage.getItem('tp1rm')||'null')}catch(e){}
+if(saved){['ex','v1rm','l1','s1','l2','s2','vt'].forEach((k,i)=>$(k).value=saved[i]??'');setEx(+$('ex').value||0,true)}
+else{$('ex').value='4';setEx(4)}
+calc();
+}
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
+</script>
+</body>
+</html>

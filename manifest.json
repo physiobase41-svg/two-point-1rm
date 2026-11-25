@@ -1,0 +1,16 @@
+{
+  "name": "Two-Point Method 1 RM Prediction",
+  "short_name": "2-Point 1RM",
+  "description": "2点法で推定1RMと個人の速度表を計算します（VBTテキスト第3章）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "lang": "ja",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
