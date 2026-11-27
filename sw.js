@@ -1,5 +1,5 @@
 // オフライン用のキャッシュ。アプリを更新したら VERSION の数字を1つ上げる
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'two-point-1rm-' + VERSION;
 const FILES = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 

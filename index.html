@@ -52,6 +52,8 @@ th{font-size:12px;color:var(--grey);font-weight:400}th:first-child,td:first-chil
 tr.hl td{font-weight:700;background:var(--soft)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 .hint{font-size:13px;color:var(--grey)}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.hrow b{font-size:20px}.hrow .acts{display:flex;gap:6px}.hrow .acts button{min-height:40px;padding:0 10px;font-size:14px}
 @media(max-width:520px){.res{grid-template-columns:1fr}.fig{height:240px}}
 </style>
 </head>
@@ -60,6 +62,7 @@ tr.hl td{font-weight:700;background:var(--soft)}
 <main>
 <section>
   <div class="grid">
+    <div><label for="date">測定日</label><input type="date" id="date"></div>
     <div><label for="ex">種目（V1RMが入ります・3-3）</label><select id="ex"></select></div>
     <div><label for="v1rm">V1RM：1RM時の速度（m/s）</label><input id="v1rm" class="num" inputmode="decimal"></div>
   </div>
@@ -74,6 +77,7 @@ tr.hl td{font-weight:700;background:var(--soft)}
       <div class="grid" style="margin-top:6px"><div><label for="l2">重さ kg</label><input id="l2" class="num" inputmode="decimal"></div><div><label for="s2">速度 m/s</label><input id="s2" class="num" inputmode="decimal"></div></div></div>
   </div>
   <p class="hint">2点はできるだけ離します（3-3・3-7）。1RMがわからないとき、プル系は「約1.0 m/sで挙がる重さ」と「約0.6 m/sまで落ちる重さ」が約45%・約85%に近い目安です（3-3）。ベンチプレス・スクワットでは0.6 m/sは約65〜80%にあたるため（4-1）、重い方は0.5 m/sを下回る重さ（約80%以上）を目安にします。</p>
+  <div style="margin-top:10px"><label for="memo">メモ（条件・体調など・任意）</label><input id="memo" placeholder="例：手幅の目印あり、胸タッチ、睡眠6時間"></div>
   <div class="row"><button class="ghost" id="clear">入力を消す</button><button class="ghost" id="sample">例題を入れる（3-4）</button></div>
 </section>
 <section>
@@ -84,6 +88,8 @@ tr.hl td{font-weight:700;background:var(--soft)}
   <div id="msgs"></div>
   <div class="fig" id="fig" aria-label="重さと速度の直線"><svg id="svg" role="img" aria-label="荷重-速度の直線と推定1RM"></svg></div>
   <p class="hint">2つの点を結んだ直線をのばし、V1RMの高さとぶつかったところが推定1RMです。</p>
+  <div class="row" style="margin-top:12px"><button id="saveRec" style="background:var(--red);border-color:var(--red);color:#fff">この結果を記録する</button></div>
+  <div class="msg" id="saveMsg" hidden></div>
 </section>
 <section>
   <h2>目標速度で挙がる重さ（4-2）</h2>
@@ -94,6 +100,15 @@ tr.hl td{font-weight:700;background:var(--soft)}
   <h2>個人の速度表</h2>
   <div style="overflow-x:auto"><table><thead><tr><th>%1RM</th><th>速度 m/s</th><th>重さ kg</th><th>2.5kg刻み</th></tr></thead><tbody id="tbl"><tr><td colspan="4" class="hint" style="text-align:left">2点を入れると表示されます</td></tr></tbody></table></div>
   <p class="hint">速度ゾーンは重さを選ぶ目安です（4-1・8-1）。当日は1〜2レップ目の速い方が目標±0.06 m/s以内かで微調整します（4-3）。</p>
+</section>
+<section>
+  <h2>記録</h2>
+  <div class="grid"><div><label for="hf">表示する種目</label><select id="hf"></select></div><div><label>件数</label><div class="num" style="font-size:22px;font-weight:800" id="hcount">0件</div></div></div>
+  <div class="fig" id="tfig" style="height:200px" aria-label="推定1RMの推移"><svg id="tsvg" role="img" aria-label="推定1RMの推移"></svg></div>
+  <div id="hlist"></div>
+  <div class="row" style="margin-top:12px"><button class="ghost" id="csvDl">CSVで保存</button><button class="ghost" id="csvCopy">CSVをコピー</button><label class="ghost" style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:2px solid var(--line);font-size:16px;color:var(--ink);cursor:pointer">CSVから読み込む<input type="file" id="csvIn" accept=".csv,text/csv" hidden></label></div>
+  <div class="msg" id="hmsg" hidden></div>
+  <p class="hint">記録はこのiPhoneの中に保存されます。機種変更やデータ消去に備えて、月に1回ほど「CSVで保存」でバックアップしてください。</p>
 </section>
 <section>
   <h2>読むときの注意</h2>
@@ -113,7 +128,8 @@ const EX=[
 $('ex').innerHTML=EX.map((e,i)=>`<option value="${i}">${e[0]}</option>`).join('');
 const num=id=>{const v=parseFloat(String($(id).value).replace(',','.'));return isNaN(v)?null:v};
 const r25=x=>Math.round(x/2.5)*2.5;
-const save=()=>{try{localStorage.setItem('tp1rm',JSON.stringify(['ex','v1rm','l1','s1','l2','s2','vt'].map(k=>$(k).value)))}catch(e){}};
+const FIELDS=['ex','v1rm','l1','s1','l2','s2','vt','date','memo'];
+const save=()=>{try{localStorage.setItem('tp1rm',JSON.stringify(FIELDS.map(k=>$(k).value)))}catch(e){}};
 function setEx(i,keepV){const e=EX[i];if(!keepV&&e[1]!=null)$('v1rm').value=e[1].toFixed(2);const n=$('exNote');n.hidden=!e[2];n.className='msg '+(i>=5&&i<=6?'warn':'');n.textContent=e[2]}
 function calc(){
   const V1RM=num('v1rm'),L1=num('l1'),V1=num('s1'),L2=num('l2'),V2=num('s2'),msgs=[];
@@ -165,13 +181,77 @@ function draw(o){last=o;const s=$('svg'),W=s.clientWidth||600,H=s.clientHeight||
 }
 const ro=new ResizeObserver(()=>draw(last));ro.observe($('fig'));
 ['v1rm','l1','s1','l2','s2','vt'].forEach(k=>$(k).addEventListener('input',calc));
+['date','memo'].forEach(k=>$(k).addEventListener('input',save));
 $('ex').addEventListener('change',()=>{setEx(+$('ex').value);calc()});
 $('clear').onclick=()=>{['l1','s1','l2','s2','vt'].forEach(k=>$(k).value='');calc()};
 $('sample').onclick=()=>{$('ex').value='0';setEx(0);$('l1').value=40;$('s1').value='1.10';$('l2').value=75;$('s2').value='0.65';$('vt').value='0.78';calc()};
 let saved=null;try{saved=JSON.parse(localStorage.getItem('tp1rm')||'null')}catch(e){}
-if(saved){['ex','v1rm','l1','s1','l2','s2','vt'].forEach((k,i)=>$(k).value=saved[i]??'');setEx(+$('ex').value||0,true)}
+if(saved){FIELDS.forEach((k,i)=>$(k).value=saved[i]??'');setEx(+$('ex').value||0,true)}
 else{$('ex').value='4';setEx(4)}
 calc();
+
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+if(!$('date').value)$('date').value=today();
+const HK='tp1rm_hist';
+let H=[];try{H=JSON.parse(localStorage.getItem(HK)||'[]')}catch(e){H=[]}
+const putH=()=>{try{localStorage.setItem(HK,JSON.stringify(H));return true}catch(e){return false}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+const escH=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function sayH(id,cls,t){const m=$(id);m.hidden=false;m.className='msg '+cls;m.textContent=t}
+$('saveRec').onclick=()=>{
+  const o=last;if(!o){sayH('saveMsg','stop','2点の値を入れて、推定1RMが出てから記録してください。');return}
+  const date=$('date').value||today(),ex=EX[+$('ex').value][0];
+  H.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date,ex,v1rm:o.V1RM,l1:o.L1,v1:o.V1,l2:o.L2,v2:o.V2,rm:Math.round(o.rm*10)/10,gap:Math.round(o.gap),memo:$('memo').value.trim(),saved:new Date().toISOString()});
+  H.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.saved<b.saved?1:-1));
+  if(putH()){sayH('saveMsg','good',`記録しました（${date}・${ex}・推定1RM ${o.rm.toFixed(1)} kg）。`);$('hf').value=ex;renderH()}else sayH('saveMsg','stop','保存できませんでした。');
+};
+let hInit=true;
+function renderH(){
+  const exs=[...new Set(H.map(r=>r.ex))];let cur=$('hf').value;
+  if(hInit){hInit=false;const ce=EX[+$('ex').value][0];cur=exs.includes(ce)?ce:(exs.length===1?exs[0]:'')}
+  $('hf').innerHTML='<option value="">すべての種目</option>'+exs.map(e=>`<option${e===cur?' selected':''}>${escH(e)}</option>`).join('');
+  const f=$('hf').value,rows=H.filter(r=>!f||r.ex===f);
+  $('hcount').textContent=rows.length+'件';
+  $('hlist').innerHTML=rows.length?rows.map(r=>`<div class="hrow"><div><div class="hint num">${escH(r.date)}　${escH(r.ex)}</div><b class="num">${r.rm.toFixed(1)} kg</b> <span class="hint num">（${r.l1}kg ${(+r.v1).toFixed(2)} / ${r.l2}kg ${(+r.v2).toFixed(2)} m/s・差${r.gap}%）</span>${r.memo?`<div class="hint">${escH(r.memo)}</div>`:''}</div><div class="acts"><button class="ghost" data-hl="${r.id}">開く</button><button class="ghost" data-hd="${r.id}">削除</button></div></div>`).join(''):'<p class="hint">まだ記録がありません。結果の下の「この結果を記録する」で追加されます。</p>';
+  drawT(f?rows:[]);
+}
+function drawT(rows){
+  const s=$('tsvg'),W=s.clientWidth||600,Hh=s.clientHeight||200;
+  const pts=[...rows].sort((a,b)=>a.date<b.date?-1:1);
+  if(pts.length<2){s.innerHTML=`<text x="${W/2}" y="${Hh/2}" text-anchor="middle" fill="var(--grey)" font-size="13">${$('hf').value?'同じ種目の記録が2件以上で推移が表示されます':'種目を選ぶと推定1RMの推移が表示されます'}</text>`;return}
+  const pl=44,pr=14,pt=26,pb=30,t=pts.map(p=>new Date(p.date).getTime()),v=pts.map(p=>p.rm);
+  const t0=Math.min(...t),t1=Math.max(...t)||t0+1,lo=Math.floor(Math.min(...v)*0.95/5)*5,hi=Math.ceil(Math.max(...v)*1.05/5)*5;
+  const X=x=>pl+(W-pl-pr)*(t1===t0?0.5:(x-t0)/(t1-t0)),Y=y=>Hh-pb-(Hh-pt-pb)*(y-lo)/(hi-lo||1);
+  let g='';for(let i=0;i<=3;i++){const y=lo+(hi-lo)*i/3;g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${pl-6}" y="${Y(y)+4}" text-anchor="end" font-size="12" fill="var(--grey)">${Math.round(y)}</text>`}
+  g+=`<polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p,i)=>X(t[i])+','+Y(p.rm)).join(' ')}"/>`;
+  g+=pts.map((p,i)=>`<circle cx="${X(t[i])}" cy="${Y(p.rm)}" r="4.5" fill="var(--red)"/>`).join('');
+  const lab=d=>d.slice(5).replace('-','/');
+  g+=`<text x="${pl}" y="${Hh-8}" font-size="12" fill="var(--grey)">${lab(pts[0].date)}</text><text x="${W-pr}" y="${Hh-8}" text-anchor="end" font-size="12" fill="var(--grey)">${lab(pts[pts.length-1].date)}</text><text x="${pl}" y="13" font-size="12" fill="var(--grey)">推定1RM kg</text>`;
+  s.setAttribute('viewBox',`0 0 ${W} ${Hh}`);s.innerHTML=g;
+}
+new ResizeObserver(()=>renderH()).observe($('tfig'));
+$('hf').addEventListener('change',renderH);
+$('hlist').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.hl){const r=H.find(x=>x.id===b.dataset.hl);if(!r)return;const i=EX.findIndex(e=>e[0]===r.ex);$('ex').value=String(i>=0?i:EX.length-1);setEx(+$('ex').value,true);
+    $('v1rm').value=r.v1rm;$('l1').value=r.l1;$('s1').value=r.v1;$('l2').value=r.l2;$('s2').value=r.v2;$('date').value=r.date;$('memo').value=r.memo||'';calc();scrollTo({top:0,behavior:'smooth'})}
+  if(b.dataset.hd){if(!b.dataset.armed){b.dataset.armed='1';b.textContent='もう一度押すと削除';return}H=H.filter(x=>x.id!==b.dataset.hd);putH();renderH()}});
+const COLS=['date','ex','v1rm','l1','v1','l2','v2','rm','gap','memo'];
+const HEAD=['測定日','種目','V1RM','L1(kg)','V1(m/s)','L2(kg)','V2(m/s)','推定1RM(kg)','2点の差(%)','メモ'];
+function toCSV(){return HEAD.join(',')+'\n'+[...H].reverse().map(r=>COLS.map(c=>{const v=String(r[c]??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n')}
+$('csvDl').onclick=()=>{if(!H.length){sayH('hmsg','','記録がありません。');return}
+  try{const blob=new Blob(['﻿'+toCSV()],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='2点法_記録_'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();sayH('hmsg','good','CSVを保存しました（ファイルAppの「ダウンロード」などに入ります）。')}
+  catch(e){sayH('hmsg','stop','保存できませんでした。「CSVをコピー」を使ってください。')}};
+$('csvCopy').onclick=async()=>{try{await navigator.clipboard.writeText(toCSV());sayH('hmsg','good','コピーしました。メモやExcelに貼り付けて保管できます。')}catch(e){sayH('hmsg','stop','コピーできませんでした。')}};
+function parseCSV(t){const out=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'&&t[i+1]==='"'){f+='"';i++}else if(c==='"')q=false;else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);out.push(row)}return out}
+$('csvIn').onchange=async ev=>{const file=ev.target.files[0];if(!file)return;
+  try{const rows=parseCSV((await file.text()).replace(/^﻿/,'')).filter(r=>r.length>=8);let n=0;
+    for(const r of rows.slice(1)){const o={};COLS.forEach((c,i)=>o[c]=r[i]);['v1rm','l1','v1','l2','v2','rm','gap'].forEach(k=>o[k]=+o[k]);
+      if(!o.date||isNaN(o.rm))continue;if(H.some(x=>x.date===o.date&&x.ex===o.ex&&x.l1===o.l1&&x.v1===o.v1&&x.l2===o.l2&&x.v2===o.v2))continue;
+      o.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);o.saved=new Date().toISOString();H.push(o);n++}
+    H.sort((a,b)=>a.date<b.date?1:-1);putH();renderH();sayH('hmsg','good',`${n}件を読み込みました（重複は除外）。`)}
+  catch(e){sayH('hmsg','stop','読み込めませんでした。このアプリで保存したCSVを選んでください。')}
+  ev.target.value=''};
+renderH();
 }
 </script>
 <script>
